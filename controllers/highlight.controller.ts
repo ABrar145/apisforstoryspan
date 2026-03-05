@@ -1,73 +1,99 @@
 import { FastifyReply, FastifyRequest } from "fastify";
 import crypto from "node:crypto";
-import { createJobBody } from "../types/job.types";
 import { jobStore } from "../store/job.store";
+import type { VizardClient } from "../services/vizard.service";
 
-export async function createHighlightJob(
-  req: FastifyRequest<{ Body: createJobBody }>,
-  reply: FastifyReply
-) {
-  const body = req.body;
+export function buildHighlightsController(vizard: VizardClient) {
+  return {
+    // POST /api/highlights/from-url
+    async createFromUrl(
+      req: FastifyRequest<{ Body: { videoUrl: string } }>,
+      reply: FastifyReply
+    ) {
+      const jobId = crypto.randomUUID();
+      const { videoUrl } = req.body;
 
-  if (!body?.videoUrl || typeof body.videoUrl !== "string") {
-    return reply.code(400).send({ error: "videoUrl is required (string)" });
-  }
+      const job = jobStore.create("url-video", jobId);
+      jobStore.setStatus(jobId, "SENDING_TO_VIZARD");
 
-  const jobId = crypto.randomUUID();
+      try {
+        const result = await vizard.createHighlightJob(videoUrl);
+        const vizardJobId = result.projectId ?? result.data?.projectId;
 
-  const job = jobStore.create({
-    jobId,
-    status: "QUEUED",
-    createdAt: new Date().toISOString(),
-    request: {
-      videoUrl: body.videoUrl,
-      format: body.format ?? "9:16",
-      targetDurationSeconds: body.targetDurationSeconds ?? 180,
+        jobStore.update(jobId, { vizardJobId });
+        jobStore.setStatus(jobId, "PROCESSING");
+
+        return reply.code(201).send({ jobId, status: "PROCESSING", vizardJobId });
+      } catch (err: any) {
+  const status = err?.response?.status;         // axios HTTP status
+  const data = err?.response?.data;             // axios response body
+  const message = err?.message;
+
+  req.log.error({ status, data, message }, "Vizard request failed");
+
+  jobStore.setStatus(jobId, "FAILED", message ?? "Unknown error");
+
+  return reply.code(status ?? 500).send({
+    error: "Failed to create Vizard job",
+    status,
+    details: data ?? message,
+  });
+}
     },
-  });
-
-  return reply.code(201).send({
-    jobId: job.jobId,
-    status: job.status,
-    createdAt: job.createdAt,
-  });
+  };
 }
 
-export async function getJobStatus(
-  req: FastifyRequest<{ Params: { jobId: string } }>,
-  reply: FastifyReply
-) {
-  const { jobId } = req.params;
-  const job = jobStore.get(jobId);
+export function buildJobsController(vizard: VizardClient) {
+  return {
+    // GET /api/jobs/:jobId
+    async getJob(req: FastifyRequest<{ Params: { jobId: string } }>, reply: FastifyReply) {
+      const job = jobStore.get(req.params.jobId);
+      if (!job) return reply.code(404).send({ error: "Job not found" });
+      return reply.send(job);
+    },
 
-  if (!job) return reply.code(404).send({ error: "Job not found" });
+    // POST /api/jobs/:jobId/poll
+    async poll(req: FastifyRequest<{ Params: { jobId: string } }>, reply: FastifyReply) {
+      const job = jobStore.get(req.params.jobId);
+      if (!job) return reply.code(404).send({ error: "Job not found" });
+      if (!job.vizardJobId) return reply.code(400).send({ error: "No vizardJobId yet" });
 
-  return reply.send({
-    jobId: job.jobId,
-    status: job.status,
-    createdAt: job.createdAt,
-    errorMessage: job.errorMessage,
-  });
+      try {
+        const statusRes = await vizard.getJobStatus(job.vizardJobId);
+
+        // normalize status (depends on Vizard response)
+        const status = statusRes.status ?? statusRes.state;
+
+        if (status === "DONE") jobStore.setStatus(job.id, "FINALIZING");
+        if (status === "FAILED") jobStore.setStatus(job.id, "FAILED", "Vizard failed");
+
+        return reply.send(jobStore.get(job.id));
+      } catch (err: any) {
+        jobStore.setStatus(job.id, "FAILED", err?.message ?? "Polling error");
+        return reply.code(500).send({ error: "Failed to poll status" });
+      }
+    },
+  };
 }
 
-export async function getJobClips(
-  req: FastifyRequest<{ Params: { jobId: string } }>,
-  reply: FastifyReply
-) {
-  const { jobId } = req.params;
-  const job = jobStore.get(jobId);
+export function buildClipsController(vizard: VizardClient) {
+  return {
+    // POST /api/jobs/:jobId/clips/sync
+    async syncClips(req: FastifyRequest<{ Params: { jobId: string } }>, reply: FastifyReply) {
+      const job = jobStore.get(req.params.jobId);
+      if (!job) return reply.code(404).send({ error: "Job not found" });
+      if (!job.vizardJobId) return reply.code(400).send({ error: "No vizardJobId yet" });
 
-  if (!job) return reply.code(404).send({ error: "Job not found" });
+      try {
+        const clips = await vizard.getClips(job.vizardJobId);
+        jobStore.update(job.id, { clips });
 
-  const clips = job.clips ?? [];
-
-  return reply.send({
-    jobId: job.jobId,
-    status: job.status,
-    clips,
-    message:
-      job.status === "DONE"
-        ? "Clips ready"
-        : "Clips not ready yet. Poll /status until DONE.",
-  });
+        jobStore.setStatus(job.id, "DONE");
+        return reply.send(jobStore.get(job.id));
+      } catch (err: any) {
+        jobStore.setStatus(job.id, "FAILED", err?.message ?? "Clip sync error");
+        return reply.code(500).send({ error: "Failed to retrieve clips" });
+      }
+    },
+  };
 }

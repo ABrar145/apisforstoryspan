@@ -1,8 +1,19 @@
 import { FastifyInstance } from "fastify";
-import { createHighlightJob, getJobClips, getJobStatus } from "../controllers/highlight.controller";
+import { vizardService } from "../services/vizard.service";
+import { buildHighlightsController, buildJobsController, buildClipsController, } from "../controllers/highlight.controller";
 
 export async function highlightRoutes(app: FastifyInstance) {
-  app.post("/", createHighlightJob);
-  app.get("/:jobId/status", getJobStatus);
-  app.get("/:jobId/clips", getJobClips);
+  const highlights = buildHighlightsController(vizardService);
+  const jobs = buildJobsController(vizardService);
+  const clips = buildClipsController(vizardService);
+
+  // Highlights
+  app.post("/from-url", highlights.createFromUrl);
+
+  // Jobs
+  app.get("/jobs/:jobId", jobs.getJob);
+  app.post("/jobs/:jobId/poll", jobs.poll);
+
+  // Clips
+  app.post("/jobs/:jobId/clips/sync", clips.syncClips);
 }

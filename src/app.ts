@@ -1,29 +1,40 @@
-import Fastify from "fastify";
-import cors from "@fastify/cors";
-import { highlightRoutes } from "../routes/highlight.routes";
-import { startJobPoller } from "../jobs/job.poller";
+import dotenv from "dotenv";
+import Fastify, { FastifyInstance } from "fastify";
 
-export async function buildApp() {
+
+import { vizardService } from "../services/vizard.service";
+import { buildHighlightsController, buildJobsController, buildClipsController, } from "../controllers/highlight.controller";
+
+dotenv.config();
+
+export function buildApp(): FastifyInstance {
   const app = Fastify({ logger: true });
 
-  await app.register(cors, { origin: true });
+  // Health check
+  app.get("/health", async () => ({ ok: true, service: "storyspan-api" }));
 
-  app.get("/", async () => ({
-  ok: true,
-  message: "StorySpan API is running",
-  health: "/health",
-  highlights: "/api/highlights"
-}));
+  const highlights = buildHighlightsController(vizardService);
+  const jobs = buildJobsController(vizardService);
+  const clips = buildClipsController(vizardService);
 
-app.get("/mock/:jobId/:clipName", async (req, reply) => {
-  return reply.send({
-    ok: true,
-    message: "Mock clip endpoint. Not a real video yet.",
-    params: req.params,
+  // Routes
+  app.register(async function apiRoutes(api) {
+    // Highlights
+    api.post("/api/highlights/from-url", highlights.createFromUrl);
+
+    // Jobs
+    api.get("/api/jobs/:jobId", jobs.getJob);
+    api.post("/api/jobs/:jobId/poll", jobs.poll);
+
+    // Clips
+    api.post("/api/jobs/:jobId/clips/sync", clips.syncClips);
   });
-});
 
-  await app.register(highlightRoutes, { prefix: "/api/highlights" });
-  startJobPoller();
+  // Global error handler
+  app.setErrorHandler((err, req, reply) => {
+    req.log.error(err);
+    reply.code(500).send({ error: "Server error" });
+  });
+
   return app;
 }

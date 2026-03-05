@@ -1,23 +1,25 @@
-export type JobStatus = | "QUEUED" |"FETCHING" | "SENDING_TO_VIZARD" | "PROCESSING" | "FINALIZING" | "DONE" |"FAILED" ;
+export type JobStatus =
+  | "QUEUED"
+  | "FETCHING"
+  | "SENDING_TO_VIZARD"
+  | "PROCESSING"
+  | "FINALIZING"
+  | "DONE"
+  | "FAILED";
 
-export type createJobBody = {
-    videoUrl: string;
-    format?: "9:16" | "16:9";
-    targetDurationSeconds?: number;
-    maxClips?: number;
-}
+export type HighlightJob = {
+  id: string;
+  videoId: string;
+  status: JobStatus;
+  createdAt: string;
+  updatedAt: string;
 
-export type Clip = {
-    id: string;
-    title: string;
-    downloadUrl: String;
-}
+  // Vizard fields
+  vizardJobId?: string;
 
-export type JobRecord = {
-    jobId: string;
-    vizardJobId?: string;
-    status: JobStatus;
-    createdAt: string;
-    request: createJobBody;
-    errorMessage?: string;
-}
+  // output
+  clips?: Array<{ id: string; url: string; localPath?: string }>;
+
+  // error
+  errorMessage?: string;
+};
