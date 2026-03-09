@@ -1,0 +1,104 @@
+{
+  "info": {
+    "_postman_id": "7e62cd31-e462-48b2-94da-16767fd05312",
+    "name": "StorySpan",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "41634443"
+  },
+  "item": [
+    {
+      "name": "Health Check",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:4000/health",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "4000",
+          "path": [
+            "health"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "post Url",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{ \"videoUrl\": \"https://www.youtube.com/watch?v=IuTDuvYr7f0\" }",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "http://localhost:4000/api/highlights/from-url",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "4000",
+          "path": [
+            "api",
+            "highlights",
+            "from-url"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "post clips",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:4000/api/jobs/5ab873d8-3ef4-4f10-bcf6-0f3ee8428875/clips/sync",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "4000",
+          "path": [
+            "api",
+            "jobs",
+            "5ab873d8-3ef4-4f10-bcf6-0f3ee8428875",
+            "clips",
+            "sync"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "poll",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:4000/api/jobs/5ab873d8-3ef4-4f10-bcf6-0f3ee8428875/poll",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "4000",
+          "path": [
+            "api",
+            "jobs",
+            "5ab873d8-3ef4-4f10-bcf6-0f3ee8428875",
+            "poll"
+          ]
+        }
+      },
+      "response": []
+    }
+  ]
+}
