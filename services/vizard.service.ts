@@ -1,4 +1,5 @@
 import axios from "axios";
+import { vizardConfig } from "../config/vizard_config";
 
 const API_KEY = process.env.VIZARD_API_KEY;
 const BASE_URL = "https://elb-api.vizard.ai";
@@ -18,10 +19,8 @@ const client = axios.create({
 export const vizardService = {
   async createHighlightJob(videoUrl: string) {
     const payload = {
-      lang: "en",
-      preferLength: [0],
-      videoUrl,
-      videoType: 2,
+      ...vizardConfig.defaultProject,
+      videoUrl
     };
 
     const res = await client.post(
@@ -40,11 +39,14 @@ export const vizardService = {
   },
 
   async getClips(projectId: string) {
-    const res = await client.get(
-      `/hvizard-server-front/open-api/v1/project/query/${projectId}`
-    );
-    return res.data;
-  },
+  const res = await client.get(
+    `/hvizard-server-front/open-api/v1/project/query/${projectId}`
+  );
+
+  console.log("Vizard response:", res.data);
+
+  return res.data;
+}
 };
 
 export type VizardClient = typeof vizardService;

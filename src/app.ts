@@ -1,7 +1,5 @@
 import dotenv from "dotenv";
 import Fastify, { FastifyInstance } from "fastify";
-
-
 import { vizardService } from "../services/vizard.service";
 import { buildHighlightsController, buildJobsController, buildClipsController, } from "../controllers/highlight.controller";
 
