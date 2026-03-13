@@ -1,5 +1,6 @@
 import axios from "axios";
-import { vizardConfig } from "../config/vizard_config";
+import { vizardConfig, VizardProfile  } from "../config/vizard_config";
+import { profile } from "node:console";
 
 const API_KEY = process.env.VIZARD_API_KEY;
 const BASE_URL = "https://elb-api.vizard.ai";
@@ -17,9 +18,9 @@ const client = axios.create({
 });
 
 export const vizardService = {
-  async createHighlightJob(videoUrl: string) {
+  async createHighlightJob(videoUrl: string, experiment: VizardProfile) {
     const payload = {
-      ...vizardConfig.defaultProject,
+      ...vizardConfig.experiments[experiment],
       videoUrl
     };
 

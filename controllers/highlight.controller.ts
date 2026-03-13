@@ -2,28 +2,67 @@ import { FastifyReply, FastifyRequest } from "fastify";
 import crypto from "node:crypto";
 import { jobStore } from "../store/job.store";
 import type { VizardClient } from "../services/vizard.service";
+import { VizardProfile } from "../config/vizard_config";
 
 export function buildHighlightsController(vizard: VizardClient) {
   return {
     // POST /api/highlights/from-url
     async createFromUrl(
-      req: FastifyRequest<{ Body: { videoUrl: string } }>,
+      req: FastifyRequest<{ Body: { videoUrl: string; experiment?: VizardProfile[] } }>,
       reply: FastifyReply
     ) {
       const jobId = crypto.randomUUID();
-      const { videoUrl } = req.body;
-
-      const job = jobStore.create("url-video", jobId);
-      jobStore.setStatus(jobId, "SENDING_TO_VIZARD");
+      const { videoUrl, experiment } = req.body;
+       const selectedExperiments: VizardProfile[] =
+        experiment && experiment.length > 0
+          ? experiment
+          : ["shortClips"];
 
       try {
-        const result = await vizard.createHighlightJob(videoUrl);
-        const vizardJobId = result.projectId ?? result.data?.projectId;
+        const results = [];
+
+        for (const profile of selectedExperiments) {
+          const jobId = crypto.randomUUID();
+
+          jobStore.create("url-video", jobId);
+          jobStore.setStatus(jobId, "SENDING_TO_VIZARD");
+
+          try {
+            const result = await vizard.createHighlightJob(videoUrl, profile);
+            const vizardJobId = result.projectId ?? result.data?.projectId;
+
+            if (!vizardJobId) {
+              throw new Error("Vizard did not return projectId");
+            }
 
         jobStore.update(jobId, { vizardJobId });
         jobStore.setStatus(jobId, "PROCESSING");
+        results.push({
+              profile,
+              jobId,
+              vizardJobId,
+              status: "PROCESSING",
+            });}
 
-        return reply.code(201).send({ jobId, status: "PROCESSING", vizardJobId });
+        catch (err: any) {
+            const message = err?.response?.data ?? err?.message ?? "Unknown error";
+
+            jobStore.setStatus(jobId, "FAILED", String(message));
+
+            results.push({
+              profile,
+              jobId,
+              status: "FAILED",
+              error: message,
+            });
+          }
+        }
+
+        return reply.code(201).send({
+          message: "Experimental jobs created",
+          total: results.length,
+          jobs: results,
+        });
       } catch (err: any) {
   const status = err?.response?.status;         // axios HTTP status
   const data = err?.response?.data;             // axios response body
@@ -42,6 +81,7 @@ export function buildHighlightsController(vizard: VizardClient) {
     },
   };
 }
+
 
 export function buildJobsController(vizard: VizardClient) {
   return {
